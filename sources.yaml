@@ -14,8 +14,11 @@ lineage-24.0:
   # ==========================================================
 
   clang:
-    - git clone --depth=1 https://github.com/LineageOS/android_prebuilts_clang_kernel_linux-x86_clang-r416183b -b lineage-20.0 clang
-
+    - git clone --depth=1 https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 clang-r450784e
+    - cd clang-r450784e
+    - git checkout clang-r450784e
+    - cd ..
+    - ln -sfn clang-r450784e clang
 
   # ==========================================================
   # KERNEL CONFIGURATION
