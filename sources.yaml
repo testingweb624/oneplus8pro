@@ -1,73 +1,133 @@
 
 lineage-24.0:
 
-  # Kernel source
+  # ==========================================================
+  # KERNEL SOURCE
+  # ==========================================================
+
   #kernel:
   #  - git clone https://github.com/LineageOS/android_kernel_oneplus_sm8250 --single-branch -b lineage-23.2
 
-  # Clang toolchain
+
+  # ==========================================================
+  # CLANG TOOLCHAIN
+  # ==========================================================
+
   clang:
     - git clone --depth=1 https://github.com/LineageOS/android_prebuilts_clang_kernel_linux-x86_clang-r416183b -b lineage-20.0 clang
 
-  # Kernel configuration
+
+  # ==========================================================
+  # KERNEL CONFIGURATION
+  # ==========================================================
+
   config:
+
     - export SUBARCH=arm64
+
     - export CC=clang
+
     - export CLANG_ROOT="${PWD}/clang"
+
     - export CLANG_PATH="${CLANG_ROOT}/bin"
+
     - export PATH="${CLANG_PATH}:${PATH}"
+
     - export LD_LIBRARY_PATH="${CLANG_ROOT}/lib64:${LD_LIBRARY_PATH:-}"
+
     - export CLANG_TRIPLE="aarch64-linux-gnu-"
+
+    # Legacy cross compiler (disabled)
     # - export CCD64="/aarch64/aarch64-linaro-4.9"
     # - export CROSS_COMPILE="${CCD64}/bin/aarch64-linux-gnu-"
+
     - export ARCH=arm64
 
-    # Kernel cleanup
+    # Kernel cleanup (disabled)
     # - make mrproper
 
     - echo "Printing working directory -------"
+
     - pwd
 
-    # WiFi injection patches
-    - echo "Adding WiFi injection patches"
+    # ========================================================
+    # WIFI INJECTION PATCH
+    # ========================================================
 
-    # - patch -d /home/runner/work/oneplus8pro/oneplus8pro -p1 < enable_monitor_mode.patch
+    - echo "Adding WiFi injection patch"
 
-    - patch -d /home/runner/work/oneplus8pro/oneplus8pro -p1 < add-wifi-injection-4.14.patch
+    # - patch -d "${GITHUB_WORKSPACE:-$PWD}" -p1 < enable_monitor_mode.patch
 
     - |
-      if [ -f net/mac80211/tx.c.rej ]; then
-        echo "Patch rejection file found:"
-        cat net/mac80211/tx.c.rej
+      if patch -d "${GITHUB_WORKSPACE:-$PWD}" -p1 < add-wifi-injection-4.14.patch; then
+        echo "WiFi injection patch applied."
       else
-        echo "No tx.c.rej file found."
+        status=$?
+        echo "ERROR: WiFi injection patch failed."
+        if [ -f "${GITHUB_WORKSPACE:-$PWD}/net/mac80211/tx.c.rej" ]; then
+          cat "${GITHUB_WORKSPACE:-$PWD}/net/mac80211/tx.c.rej"
+        fi
+        exit "$status"
       fi
 
+    # ========================================================
+    # ATH9K PATCH
+    # ========================================================
+
     - echo "Adding fix-ath9k-naming-conflict.patch"
-    - patch -d /home/runner/work/oneplus8pro/oneplus8pro -p1 < fix-ath9k-naming-conflict.patch
+
+    - patch -d "${GITHUB_WORKSPACE:-$PWD}" -p1 < fix-ath9k-naming-conflict.patch
+
+    # ========================================================
+    # RTL88XXAU PATCH
+    # ========================================================
 
     - echo "Adding add-rtl88xxau-5.6.4.2-drivers.patch"
-    - patch -d /home/runner/work/oneplus8pro/oneplus8pro -p1 < add-rtl88xxau-5.6.4.2-drivers.patch
+
+    - patch -d "${GITHUB_WORKSPACE:-$PWD}" -p1 < add-rtl88xxau-5.6.4.2-drivers.patch
+
+    # ========================================================
+    # OTHER PATCHES (DISABLED)
+    # ========================================================
 
     # - echo "Adding fix-yylloc.dtc-lexer.lex.c_shipped.patch"
-    # - patch -d /home/runner/work/oneplus8pro/oneplus8pro -p1 < fix-yylloc.dtc-lexer.lex.c_shipped.patch
+    # - patch -d "${GITHUB_WORKSPACE:-$PWD}" -p1 < fix-yylloc.dtc-lexer.lex.c_shipped.patch
 
     - echo "All patch commands completed."
-    - echo "Building kernel configuration..."
+
+    # ========================================================
+    # KERNEL DEFCONFIG
+    # ========================================================
+
+    - echo "Generating kernel configuration"
+
     - make O=out ARCH=arm64 op_defconfig
 
-  # Kernel build
+
+  # ==========================================================
+  # KERNEL BUILD
+  # ==========================================================
+
   build:
-    # Previous build command
+
+    # Previous build command (disabled)
     # - ARCH=arm64 CC=clang CROSS_COMPILE="${PWD}/clang/bin/aarch64-linux-gnu-" CROSS_COMPILE_COMPAT="${PWD}/clang/bin/arm-linux-gnueabi" CROSS_COMPILE_ARM32="${PWD}/clang/bin/arm-linux-gnueabi-" CLANG_TRIPLE=aarch64-linux-gnu- make -j$(nproc --all) LLVM=1 LLVM_IAS=1 LD=ld.lld AR=llvm-ar NM=llvm-nm AS=llvm-as OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip O=out
 
     - ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip make -j$(nproc --all) O=out
 
-  # Kernel output
+
+  # ==========================================================
+  # KERNEL OUTPUT
+  # ==========================================================
+
   target:
     - out/arch/arm64/boot/Image
 
-  # AnyKernel3 branch
+
+  # ==========================================================
+  # ANYKERNEL3 BRANCH
+  # ==========================================================
+
   anykernel:
     - nashc
 
@@ -94,13 +154,16 @@ Clean:
 
 
 # ============================================================
-# KERNELSU CONFIGURATION
+# KERNELSU-NEXT CONFIGURATION
+# LEGACY METHOD ONLY
 # ============================================================
 
 KernelSU:
+
   version:
+
     stable-pin:
-      - curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s legacy
+      - curl -fLSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s legacy
 
 
 # ============================================================
@@ -108,7 +171,9 @@ KernelSU:
 # ============================================================
 
 AnyKernel3:
+
   version:
+
     nashc:
       - git clone https://github.com/testingweb624/AnyKernel3.git -b master
 
