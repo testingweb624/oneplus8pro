@@ -4,18 +4,18 @@
 set -Eeuo pipefail
 
 # ============================================================
-# OnePlus 8 Pro - LineageOS 24.0 Kernel Build
+# ONEPLUS 8 PRO - LINEAGEOS 24.0 KERNEL BUILD
 # Clang + KernelSU-Next LEGACY + Custom Patches
 # ============================================================
 
 VERSION="${VERSION:-}"
 
 # ------------------------------------------------------------
-# 1. Validate requirements
+# 1. VALIDATE REQUIREMENTS
 # ------------------------------------------------------------
 
 if [[ -z "$VERSION" ]]; then
-    echo "ERROR: VERSION is not set."
+    echo "ERROR: VERSION environment variable is not set."
     exit 1
 fi
 
@@ -24,7 +24,7 @@ if [[ ! -f sources.yaml ]]; then
     exit 1
 fi
 
-for tool in python jq base64; do
+for tool in python jq git base64; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "ERROR: Required tool missing: $tool"
         exit 1
@@ -39,10 +39,10 @@ echo "Directory: $(pwd)"
 echo "================================================"
 
 # ------------------------------------------------------------
-# 2. Parse YAML
+# 2. PARSE YAML
 # ------------------------------------------------------------
 
-echo "[1/7] Parsing sources.yaml..."
+echo "[1/9] Parsing sources.yaml..."
 
 JSON=$(python -c '
 import sys
@@ -56,22 +56,23 @@ if not isinstance(data, dict):
     raise ValueError("YAML root must be a dictionary")
 
 json.dump(data, sys.stdout)
-') || {
-    echo "ERROR: YAML parsing failed."
+' < sources.yaml) || {
+    echo "ERROR: Failed to parse sources.yaml."
     exit 1
 }
 
 # ------------------------------------------------------------
-# 3. Validate configuration
+# 3. VALIDATE CONFIGURATION
 # ------------------------------------------------------------
 
 if ! jq -e --arg version "$VERSION" '
     (.[$version] | type == "object") and
     (.[$version].config | type == "array" and length > 0) and
     (.[$version].build | type == "array" and length > 0) and
+    (.KernelSU.version["stable-pin"] |
+        type == "array" and length > 0) and
     all(.[$version].config[]; type == "string") and
     all(.[$version].build[]; type == "string") and
-    (.KernelSU.version["stable-pin"] | type == "array" and length > 0) and
     all(.KernelSU.version["stable-pin"][]; type == "string") and
     (
         .[$version].clang == null or
@@ -89,16 +90,14 @@ if ! jq -e --arg version "$VERSION" '
     )
 ' <<< "$JSON" >/dev/null; then
 
-    echo "ERROR: Invalid configuration."
-
+    echo "ERROR: Invalid configuration for $VERSION"
     echo "Available versions:"
     jq -r 'keys[]' <<< "$JSON"
-
     exit 1
 fi
 
 # ------------------------------------------------------------
-# 4. Execute YAML commands safely
+# 4. COMMAND EXECUTION FUNCTION
 # ------------------------------------------------------------
 
 run_commands() {
@@ -106,19 +105,18 @@ run_commands() {
     local section="$1"
     local filter="$2"
 
+    local encoded
+    local command
+
     echo ""
     echo "================================================"
     echo "$section"
     echo "================================================"
 
-    local encoded
-    local command
-
     while IFS= read -r encoded; do
 
         [[ -z "$encoded" ]] && continue
 
-        # Decode Base64 to preserve multiline YAML commands.
         command=$(printf '%s' "$encoded" | base64 --decode)
 
         [[ -z "$command" ]] && continue
@@ -126,8 +124,6 @@ run_commands() {
         echo ""
         echo -e "\033[32m+ $command\033[0m"
 
-        # Execute in the current shell.
-        # Exported variables persist between commands.
         eval "$command"
 
         echo "Command completed."
@@ -139,46 +135,92 @@ run_commands() {
 }
 
 # ------------------------------------------------------------
-# 5. Clone Clang
+# 5. CLANG TOOLCHAIN
 # ------------------------------------------------------------
 
-run_commands \
-    "CLANG TOOLCHAIN" \
-    '.[$version].clang // []'
+echo ""
+echo "================================================"
+echo "CLANG TOOLCHAIN"
+echo "================================================"
+
+if [[ -x clang/bin/clang ]]; then
+
+    echo "Clang already exists. Skipping clone."
+
+elif [[ -d clang/.git ]]; then
+
+    echo "ERROR: Clang repository exists but compiler is missing."
+    exit 1
+
+elif [[ -e clang ]]; then
+
+    echo "ERROR: clang directory exists but is not a valid repository."
+    exit 1
+
+else
+
+    run_commands \
+        "CLANG TOOLCHAIN CLONE" \
+        '.[$version].clang // []'
+
+fi
+
+# Verify Clang
 
 if [[ ! -x clang/bin/clang ]]; then
-    echo "ERROR: Clang compiler not found at clang/bin/clang"
+    echo "ERROR: clang/bin/clang not found."
     exit 1
 fi
 
-echo "Clang compiler:"
+echo ""
+echo "Clang version:"
 clang/bin/clang --version
 
+# Export Clang environment
+
+export SUBARCH=arm64
+export ARCH=arm64
+export CC=clang
+export CLANG_ROOT="${PWD}/clang"
+export CLANG_PATH="${CLANG_ROOT}/bin"
+export PATH="${CLANG_PATH}:${PATH}"
+export LD_LIBRARY_PATH="${CLANG_ROOT}/lib64:${LD_LIBRARY_PATH:-}"
+export CLANG_TRIPLE="aarch64-linux-gnu-"
+
 # ------------------------------------------------------------
-# 6. Apply KernelSU-Next LEGACY
+# 6. KERNELSU-NEXT LEGACY INSTALLATION
 # ------------------------------------------------------------
 
+echo ""
+echo "================================================"
+echo "KERNELSU-NEXT LEGACY INSTALLATION"
+echo "================================================"
+
 run_commands \
-    "KERNELSU-NEXT LEGACY INSTALLATION" \
+    "KERNELSU-NEXT LEGACY SETUP" \
     '.KernelSU.version["stable-pin"]'
 
 echo ""
-echo "KernelSU legacy setup command completed."
+echo "KernelSU legacy setup command executed."
 
 # ------------------------------------------------------------
-# 7. Kernel configuration and compilation
+# 7. KERNEL CONFIGURATION AND PATCHES
 # ------------------------------------------------------------
 
 run_commands \
-    "KERNEL CONFIGURATION" \
+    "KERNEL CONFIGURATION AND PATCHES" \
     '.[$version].config'
+
+# ------------------------------------------------------------
+# 8. KERNEL COMPILATION
+# ------------------------------------------------------------
 
 run_commands \
     "KERNEL COMPILATION" \
     '.[$version].build'
 
 # ------------------------------------------------------------
-# 8. Verify kernel output
+# 9. VERIFY KERNEL OUTPUT
 # ------------------------------------------------------------
 
 echo ""
@@ -191,7 +233,9 @@ TARGET_COUNT=$(jq -r \
     '(.[$version].target // []) | length' <<< "$JSON")
 
 if (( TARGET_COUNT == 0 )); then
+
     echo "WARNING: No target files configured."
+
 else
 
     BUILD_FAILED=0
@@ -199,11 +243,15 @@ else
     while IFS= read -r target; do
 
         if [[ -f "$target" ]]; then
-            echo "[OK] $target"
+
+            echo -e "\033[32m[OK] $target\033[0m"
             ls -lh "$target"
+
         else
-            echo "[MISSING] $target"
+
+            echo -e "\033[31m[MISSING] $target\033[0m"
             BUILD_FAILED=1
+
         fi
 
     done < <(
@@ -215,6 +263,7 @@ else
         echo "ERROR: Kernel output verification failed."
         exit 1
     fi
+
 fi
 
 # ------------------------------------------------------------
@@ -223,5 +272,6 @@ fi
 
 echo ""
 echo "================================================"
-echo " KERNEL BUILD COMPLETED SUCCESSFULLY"
+echo -e "\033[32mKERNEL BUILD COMPLETED SUCCESSFULLY\033[0m"
 echo "================================================"
+
