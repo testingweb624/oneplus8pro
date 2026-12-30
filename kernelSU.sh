@@ -1,51 +1,81 @@
-#!/bin/bash
+```bash
+#!/usr/bin/env bash
+set -Eeuo pipefail
 
-# Define some colors
 GREEN='\033[32m'
 RED='\033[31m'
-NC='\033[0m' # No Color
+YELLOW='\033[33m'
+NC='\033[0m'
 
-# Get version from GitHub environment variable
-version=${VERSION}
-kernelsu_version=${KERNELSU_VERSION}
+VERSION="${VERSION:?VERSION environment variable is not set}"
+KERNELSU_VERSION="${KERNELSU_VERSION:-stable-pin}"
 
-# Convert the YAML file to JSON using Python
-json=$(python -c "import sys, yaml, json; json.dump(yaml.safe_load(sys.stdin), sys.stdout)" < sources.yaml)
+echo -e "${GREEN}========================================${NC}"
+echo -e "${GREEN}       KernelSU Setup${NC}"
+echo -e "${GREEN}========================================${NC}"
+echo "Kernel: $VERSION"
+echo "KernelSU version: $KERNELSU_VERSION"
 
-# Check if json is empty
-if [ -z "$json" ]
-then
-    echo -e "${RED}Failed to convert YAML to JSON. Exiting...${NC}"
+# Check dependencies
+command -v python3 >/dev/null || {
+    echo -e "${RED}Python3 is missing.${NC}"
     exit 1
-fi
+}
 
-# Parse the JSON file to get the kernelSU version corresponding to the VERSION environment variable
-kernelSU_version=$(echo $json | jq -r --arg version "$version" '.[$version].kernelSU[]')
-
-# Check if kernelSU_version is empty
-if [ -z "$kernelSU_version" ]
-then
-    echo -e "${RED}Failed to parse JSON. Exiting...${NC}"
+command -v jq >/dev/null || {
+    echo -e "${RED}jq is missing.${NC}"
     exit 1
-fi
+}
 
-# Parse the JSON file to get the commands corresponding to the kernelSU_version
-kernelSU_commands=$(echo $json | jq -r --arg version "$kernelSU_version" '.KernelSU.version[$version][]')
+# Check YAML file
+[[ -f sources.yaml ]] || {
+    echo -e "${RED}sources.yaml not found.${NC}"
+    exit 1
+}
 
-# Print the commands that will be executed
-echo -e "${GREEN}kernelSU.sh will execute following commands:${NC}"
-echo "$kernelSU_commands" | while read -r command; do
-    # Replace the placeholder with the actual value
-    command=${command//kernelsu-version/$kernelsu_version}
-    echo -e "${RED}$command${NC}"
-done
+# Convert YAML to JSON
+json="$(python3 -c '
+import sys, yaml, json
+with open("sources.yaml", "r") as f:
+    data = yaml.safe_load(f)
+json.dump(data, sys.stdout)
+')"
 
-# Enter kernel directory
-#cd kernel
+[[ -n "$json" ]] || {
+    echo -e "${RED}Failed to parse sources.yaml.${NC}"
+    exit 1
+}
 
-# Execute the commands
-echo "$kernelSU_commands" | while read -r command; do
-    # Replace the placeholder with the actual value
-    command=${command//kernelsu-version/$kernelsu_version}
+# Read commands from the current sources.yaml structure
+commands="$(jq -er '
+    .KernelSU.version["stable-pin"]
+    | if type == "array" and length > 0 then .[]
+      else error("KernelSU.version.stable-pin is missing or empty")
+      end
+' <<< "$json")" || {
+    echo -e "${RED}Could not find KernelSU commands in sources.yaml.${NC}"
+    exit 1
+}
+
+echo
+echo -e "${YELLOW}Commands to execute:${NC}"
+printf '%s\n' "$commands"
+
+echo
+echo -e "${GREEN}Executing KernelSU setup...${NC}"
+
+# Execute each command in the current shell
+while IFS= read -r command; do
+    [[ -z "$command" ]] && continue
+
+    command="${command//kernelsu-version/$KERNELSU_VERSION}"
+
+    echo
+    echo -e "${YELLOW}Running: $command${NC}"
+
     eval "$command"
-done
+done <<< "$commands"
+
+echo
+echo -e "${GREEN}KernelSU setup completed successfully.${NC}"
+```
