@@ -5,20 +5,64 @@ lineage-24.0:
   # KERNEL SOURCE
   # ==========================================================
 
-  #kernel:
-  #  - git clone https://github.com/LineageOS/android_kernel_oneplus_sm8250 --single-branch -b lineage-23.2
+  # kernel:
+  #   - git clone https://github.com/LineageOS/android_kernel_oneplus_sm8250 --single-branch -b lineage-23.2
 
 
   # ==========================================================
-  # CLANG TOOLCHAIN
+  # CLANG TOOLCHAIN - ANDROID CLANG r450784e
   # ==========================================================
 
   clang:
-    - git clone --depth=1 https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 clang-r450784e
-    - cd clang-r450784e
-    - git checkout clang-r450784e
-    - cd ..
-    - ln -sfn clang-r450784e clang
+    - |
+      set -e
+
+      echo "=========================================="
+      echo "Installing Android Clang r450784e"
+      echo "=========================================="
+
+      CLANG_REPO="aosp-clang"
+      CLANG_ROOT_DIR="clang"
+
+      # Remove incomplete previous installations
+      rm -rf "$CLANG_REPO" "$CLANG_ROOT_DIR" clang-r450784e
+
+      # Clone a verified AOSP release
+      git clone \
+        --depth=1 \
+        --filter=blob:none \
+        --sparse \
+        --branch android-14.0.0_r45 \
+        https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 \
+        "$CLANG_REPO"
+
+      # Download only the required compiler directory
+      git -C "$CLANG_REPO" sparse-checkout set clang-r450784e
+
+      TOOLCHAIN="${PWD}/${CLANG_REPO}/clang-r450784e"
+
+      # Verify compiler binaries
+      if [ ! -x "$TOOLCHAIN/bin/clang" ]; then
+        echo "ERROR: Clang binary missing!"
+        find "$CLANG_REPO" -maxdepth 5 -name clang -type f
+        exit 1
+      fi
+
+      if [ ! -x "$TOOLCHAIN/bin/ld.lld" ]; then
+        echo "ERROR: ld.lld missing!"
+        exit 1
+      fi
+
+      # Create expected compiler path
+      ln -sfn "$TOOLCHAIN" "$CLANG_ROOT_DIR"
+
+      # Verify symlink
+      test -x "$CLANG_ROOT_DIR/bin/clang"
+
+      echo "Clang installation successful."
+      "$CLANG_ROOT_DIR/bin/clang" --version
+      "$CLANG_ROOT_DIR/bin/ld.lld" --version
+
 
   # ==========================================================
   # KERNEL CONFIGURATION
@@ -28,6 +72,8 @@ lineage-24.0:
 
     - export SUBARCH=arm64
 
+    - export ARCH=arm64
+
     - export CC=clang
 
     - export CLANG_ROOT="${PWD}/clang"
@@ -36,7 +82,7 @@ lineage-24.0:
 
     - export PATH="${CLANG_PATH}:${PATH}"
 
-    - export LD_LIBRARY_PATH="${CLANG_ROOT}/lib64:${LD_LIBRARY_PATH:-}"
+    - export LD_LIBRARY_PATH="${CLANG_ROOT}/lib:${CLANG_ROOT}/lib64:${LD_LIBRARY_PATH:-}"
 
     - export CLANG_TRIPLE="aarch64-linux-gnu-"
 
@@ -44,14 +90,16 @@ lineage-24.0:
     # - export CCD64="/aarch64/aarch64-linaro-4.9"
     # - export CROSS_COMPILE="${CCD64}/bin/aarch64-linux-gnu-"
 
-    - export ARCH=arm64
-
-    # Kernel cleanup (disabled)
-    # - make mrproper
-
     - echo "Printing working directory -------"
 
     - pwd
+
+    - echo "Checking active Clang compiler"
+
+    - clang --version
+
+    - ld.lld --version
+
 
     # ========================================================
     # WIFI INJECTION PATCH
@@ -59,19 +107,20 @@ lineage-24.0:
 
     - echo "Adding WiFi injection patch"
 
-    # - patch -d "${GITHUB_WORKSPACE:-$PWD}" -p1 < enable_monitor_mode.patch
-
     - |
       if patch -d "${GITHUB_WORKSPACE:-$PWD}" -p1 < add-wifi-injection-4.14.patch; then
         echo "WiFi injection patch applied."
       else
         status=$?
         echo "ERROR: WiFi injection patch failed."
+
         if [ -f "${GITHUB_WORKSPACE:-$PWD}/net/mac80211/tx.c.rej" ]; then
           cat "${GITHUB_WORKSPACE:-$PWD}/net/mac80211/tx.c.rej"
         fi
+
         exit "$status"
       fi
+
 
     # ========================================================
     # ATH9K PATCH
@@ -81,6 +130,7 @@ lineage-24.0:
 
     - patch -d "${GITHUB_WORKSPACE:-$PWD}" -p1 < fix-ath9k-naming-conflict.patch
 
+
     # ========================================================
     # RTL88XXAU PATCH
     # ========================================================
@@ -88,6 +138,7 @@ lineage-24.0:
     - echo "Adding add-rtl88xxau-5.6.4.2-drivers.patch"
 
     - patch -d "${GITHUB_WORKSPACE:-$PWD}" -p1 < add-rtl88xxau-5.6.4.2-drivers.patch
+
 
     # ========================================================
     # OTHER PATCHES (DISABLED)
@@ -98,6 +149,7 @@ lineage-24.0:
 
     - echo "All patch commands completed."
 
+
     # ========================================================
     # KERNEL DEFCONFIG
     # ========================================================
@@ -106,13 +158,18 @@ lineage-24.0:
 
     - make O=out ARCH=arm64 op_defconfig
 
+    - echo "Resolving new kernel configuration options"
+
+    - make O=out ARCH=arm64 olddefconfig
+
 
   # ==========================================================
   # KERNEL BUILD
   # ==========================================================
 
   build:
-    - ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip KCFLAGS=-Wno-error=unknown-warning-option make -j$(nproc --all) O=out
+    - ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip make -j$(nproc --all) O=out
+
 
   # ==========================================================
   # KERNEL OUTPUT
