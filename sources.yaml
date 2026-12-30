@@ -155,7 +155,7 @@ Clean:
 
 KernelSU:
 
-  version:
+  version: v3.4.0-legacy
 
     stable-pin:
       - curl -fLSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s legacy
