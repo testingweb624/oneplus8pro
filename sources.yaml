@@ -1,68 +1,116 @@
+
 lineage-24.0:
+
+  # Kernel source
   #kernel:
-   # - git clone https://github.com/LineageOS/android_kernel_oneplus_sm8250 --single-branch -b lineage-23.2 
+  #  - git clone https://github.com/LineageOS/android_kernel_oneplus_sm8250 --single-branch -b lineage-23.2
+
+  # Clang toolchain
   clang:
-     - git clone --depth=1 https://github.com/LineageOS/android_prebuilts_clang_kernel_linux-x86_clang-r416183b -b lineage-20.0 clang
-    #- curl https://kali.download/nethunter-images/toolchains/google_clang-10.0.4.tar.xz -RLO && tar -C clang/ -xf clang-*.tar.xz
-    #- wget https://kali.download/nethunter-images/toolchains/linaro-aarch64-4.9.tar.xz && tar -C aarch64/ -xf google_aarch64-4.9.tar.xz
+    - git clone --depth=1 https://github.com/LineageOS/android_prebuilts_clang_kernel_linux-x86_clang-r416183b -b lineage-20.0 clang
+
+  # Kernel configuration
   config:
     - export SUBARCH=arm64
-    - CC=clang
-    - export CLANG_ROOT=${PWD}/clang/
-    - export CLANG_PATH=${CLANG_ROOT}/bin
-    - export PATH=${CLANG_PATH}:${PATH}
-    - export LD_LIBRARY_PATH=${CLANG_ROOT}/lib64:$LD_LIBRARY_PATH
+    - export CC=clang
+    - export CLANG_ROOT="${PWD}/clang"
+    - export CLANG_PATH="${CLANG_ROOT}/bin"
+    - export PATH="${CLANG_PATH}:${PATH}"
+    - export LD_LIBRARY_PATH="${CLANG_ROOT}/lib64:${LD_LIBRARY_PATH:-}"
     - export CLANG_TRIPLE="aarch64-linux-gnu-"
-    #- export CCD64="/aarch64/aarch64-linaro-4.9"
-    #- export CROSS_COMPILE=${CCD64}/bin/aarch64-linux-gnu-
+    # - export CCD64="/aarch64/aarch64-linaro-4.9"
+    # - export CROSS_COMPILE="${CCD64}/bin/aarch64-linux-gnu-"
     - export ARCH=arm64
-    #- make mrproper
-    - echo "printing working directory -------"
+
+    # Kernel cleanup
+    # - make mrproper
+
+    - echo "Printing working directory -------"
     - pwd
-    - echo "adding patches wifi injec."
-    #- patch -d /home/runner/work/oneplus8pro/oneplus8pro -p1 < enable_monitor_mode.patch
+
+    # WiFi injection patches
+    - echo "Adding WiFi injection patches"
+
+    # - patch -d /home/runner/work/oneplus8pro/oneplus8pro -p1 < enable_monitor_mode.patch
+
     - patch -d /home/runner/work/oneplus8pro/oneplus8pro -p1 < add-wifi-injection-4.14.patch
-    - cat /home/runner/work/oneplus8pro/oneplus8pro/net/mac80211/tx.c.rej
-    - echo "adding patches fix-ath9k-naming-conflict.patch"
+
+    - |
+      if [ -f net/mac80211/tx.c.rej ]; then
+        echo "Patch rejection file found:"
+        cat net/mac80211/tx.c.rej
+      else
+        echo "No tx.c.rej file found."
+      fi
+
+    - echo "Adding fix-ath9k-naming-conflict.patch"
     - patch -d /home/runner/work/oneplus8pro/oneplus8pro -p1 < fix-ath9k-naming-conflict.patch
-    - echo "adding patches add-rtl88xxau-5.6.4.2-drivers.patch"
+
+    - echo "Adding add-rtl88xxau-5.6.4.2-drivers.patch"
     - patch -d /home/runner/work/oneplus8pro/oneplus8pro -p1 < add-rtl88xxau-5.6.4.2-drivers.patch
-    #- echo "adding patches fix-yylloc.dtc-lexer.lex.c_shipped.patch"
-    #- patch -d /home/runner/work/oneplus8pro/oneplus8pro -p1 < fix-yylloc.dtc-lexer.lex.c_shipped.patch
-    - echo "adding patches ended .."
-    - echo "Building kernel now...."
+
+    # - echo "Adding fix-yylloc.dtc-lexer.lex.c_shipped.patch"
+    # - patch -d /home/runner/work/oneplus8pro/oneplus8pro -p1 < fix-yylloc.dtc-lexer.lex.c_shipped.patch
+
+    - echo "All patch commands completed."
+    - echo "Building kernel configuration..."
     - make O=out ARCH=arm64 op_defconfig
+
+  # Kernel build
   build:
-   # - ARCH=arm64 CC=clang CROSS_COMPILE="${PWD}/clang/bin/aarch64-linux-gnu-" CROSS_COMPILE_COMPAT="${PWD}/clang/bin/arm-linux-gnueabi" CROSS_COMPILE_ARM32="${PWD}/clang/bin/arm-linux-gnueabi-" CLANG_TRIPLE=aarch64-linux-gnu- make -j$(nproc --all) LLVM=1 LLVM_IAS=1 LD=ld.lld AR=llvm-ar NM=llvm-nm AS=llvm-as OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip O=out
-     - ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip make -j$(nproc --all) O=out
+    # Previous build command
+    # - ARCH=arm64 CC=clang CROSS_COMPILE="${PWD}/clang/bin/aarch64-linux-gnu-" CROSS_COMPILE_COMPAT="${PWD}/clang/bin/arm-linux-gnueabi" CROSS_COMPILE_ARM32="${PWD}/clang/bin/arm-linux-gnueabi-" CLANG_TRIPLE=aarch64-linux-gnu- make -j$(nproc --all) LLVM=1 LLVM_IAS=1 LD=ld.lld AR=llvm-ar NM=llvm-nm AS=llvm-as OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip O=out
+
+    - ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip make -j$(nproc --all) O=out
+
+  # Kernel output
   target:
     - out/arch/arm64/boot/Image
+
+  # AnyKernel3 branch
   anykernel:
     - nashc
-  kernelSU:
-    - stable-pin
-    
+
+
+# ============================================================
+# CLEANUP CONFIGURATION
+# ============================================================
+
 Clean:
+
   out:
-    #- rm -rf out
+    # - rm -rf out
+
   kernel:
     - make mrproper
+
   kernelsu:
     - rm -rf KernelSU
-    - echo "working directory"
+    - echo "Working directory"
     - pwd
+
   custom:
     - git status
 
-# Stable-pin version of KernelSU is used by KernelSU.sh to replace placeholder (kernelsu-version) with the newest stable version from ksu_version.txt
+
+# ============================================================
+# KERNELSU CONFIGURATION
+# ============================================================
+
 KernelSU:
   version:
     stable-pin:
       - curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s legacy
 
+
+# ============================================================
+# ANYKERNEL3 CONFIGURATION
+# ============================================================
+
 AnyKernel3:
   version:
     nashc:
       - git clone https://github.com/testingweb624/AnyKernel3.git -b master
+
     test:
       - echo "Test Success!"
