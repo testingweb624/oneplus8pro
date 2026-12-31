@@ -7,7 +7,7 @@ readonly SUSFS_REPO="https://gitlab.com/simonpunk/susfs4ksu.git"
 readonly SUSFS_BRANCH="kernel-4.19"
 
 KERNEL_ROOT="$(pwd)"
-KSU_DIR="$KERNEL_ROOT/KernelSU-Next"
+KSU_DIR="$KERNEL_ROOT/KernelSU-Next/kernel"
 SUSFS_DIR="$KERNEL_ROOT/susfs4ksu"
 
 printf '========================================\n'
