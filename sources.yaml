@@ -102,27 +102,6 @@ lineage-24.0:
 
 
     # ========================================================
-    # WIFI INJECTION PATCH
-    # ========================================================
-
-    - echo "Adding WiFi injection patch"
-
-    - |
-      if patch -d "${GITHUB_WORKSPACE:-$PWD}" -p1 < add-wifi-injection-4.14.patch; then
-        echo "WiFi injection patch applied."
-      else
-        status=$?
-        echo "ERROR: WiFi injection patch failed."
-
-        if [ -f "${GITHUB_WORKSPACE:-$PWD}/net/mac80211/tx.c.rej" ]; then
-          cat "${GITHUB_WORKSPACE:-$PWD}/net/mac80211/tx.c.rej"
-        fi
-
-        exit "$status"
-      fi
-
-
-    # ========================================================
     # ATH9K PATCH
     # ========================================================
 
