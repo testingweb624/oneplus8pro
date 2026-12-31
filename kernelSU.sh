@@ -6,6 +6,10 @@ readonly KSU_SETUP_URL="https://raw.githubusercontent.com/KernelSU-Next/KernelSU
 readonly SUSFS_REPO="https://gitlab.com/simonpunk/susfs4ksu.git"
 readonly SUSFS_BRANCH="kernel-4.19"
 
+KERNEL_ROOT="$(pwd)"
+KSU_DIR="$KERNEL_ROOT/KernelSU-Next"
+SUSFS_DIR="$KERNEL_ROOT/susfs4ksu"
+
 printf '========================================\n'
 printf ' KernelSU-Next + SUSFS Setup\n'
 printf '========================================\n'
@@ -13,100 +17,141 @@ printf '========================================\n'
 # Check dependencies
 for tool in curl git patch; do
     command -v "$tool" >/dev/null 2>&1 || {
-        printf 'Error: %s is required.\n' "$tool" >&2
+        echo "ERROR: $tool is required."
         exit 1
     }
 done
 
-KERNEL_ROOT="$(pwd)"
-
-# Install KernelSU-Next Legacy
-printf '\n[1/5] Installing KernelSU-Next Legacy...\n'
+# 1. Install KernelSU-Next using original method
+echo
+echo "[1/5] Installing KernelSU-Next Legacy..."
 
 curl -LSs "$KSU_SETUP_URL" | bash -s legacy
 
-# Locate KernelSU directory
-KSU_DIR=""
+# 2. Verify actual KernelSU directory
+echo
+echo "[2/5] Checking KernelSU-Next directory..."
 
-for dir in KernelSU drivers/kernelsu drivers/KernelSU; do
-    if [[ -f "$dir/kernel/Kconfig" ]]; then
-        KSU_DIR="$KERNEL_ROOT/$dir"
-        break
-    fi
-done
-
-if [[ -z "$KSU_DIR" ]]; then
-    printf 'Error: KernelSU directory not found.\n' >&2
+if [[ ! -d "$KSU_DIR" ]]; then
+    echo "ERROR: KernelSU-Next directory not found: $KSU_DIR"
+    echo "Directories in kernel root:"
+    ls -la
     exit 1
 fi
 
-# Clone SUSFS
-printf '\n[2/5] Cloning SUSFS kernel-4.19...\n'
+echo "KernelSU directory: $KSU_DIR"
 
-if [[ ! -d susfs4ksu ]]; then
-    git clone --depth=1 --branch "$SUSFS_BRANCH" "$SUSFS_REPO" susfs4ksu
+# 3. Clone SUSFS
+echo
+echo "[3/5] Cloning SUSFS..."
+
+if [[ ! -d "$SUSFS_DIR/.git" ]]; then
+    if [[ -e "$SUSFS_DIR" ]]; then
+        echo "ERROR: $SUSFS_DIR exists but is not a Git repository."
+        exit 1
+    fi
+
+    git clone --depth=1 --branch "$SUSFS_BRANCH" \
+        "$SUSFS_REPO" "$SUSFS_DIR"
+else
+    echo "SUSFS repository already exists. Updating..."
+    git -C "$SUSFS_DIR" fetch --depth=1 origin "$SUSFS_BRANCH"
+    git -C "$SUSFS_DIR" checkout -B "$SUSFS_BRANCH" FETCH_HEAD
 fi
 
-SUSFS_DIR="$KERNEL_ROOT/susfs4ksu"
 PATCH_DIR="$SUSFS_DIR/kernel_patches"
+
+KERNEL_PATCH="$PATCH_DIR/50_add_susfs_in_kernel-4.19.patch"
+KSU_PATCH="$PATCH_DIR/KernelSU/10_enable_susfs_for_ksu.patch"
 
 # Check required files
 for file in \
-    "$PATCH_DIR/50_add_susfs_in_kernel-4.19.patch" \
-    "$PATCH_DIR/KernelSU/10_enable_susfs_for_ksu.patch" \
+    "$KERNEL_PATCH" \
+    "$KSU_PATCH" \
     "$PATCH_DIR/fs/susfs.c" \
     "$PATCH_DIR/include/linux/susfs.h"; do
 
     if [[ ! -f "$file" ]]; then
-        printf 'Error: Required SUSFS file missing: %s\n' "$file" >&2
+        echo "ERROR: Missing SUSFS file: $file"
         exit 1
     fi
 done
 
-# Copy SUSFS source files
-printf '\n[3/5] Copying SUSFS source files...\n'
+# 4. Copy SUSFS source files
+echo
+echo "[4/5] Copying SUSFS source files..."
 
-cp -n "$PATCH_DIR/fs/susfs.c" "$KERNEL_ROOT/fs/susfs.c" || true
-cp -n "$PATCH_DIR/include/linux/susfs.h" "$KERNEL_ROOT/include/linux/susfs.h" || true
+for file in fs/susfs.c include/linux/susfs.h; do
+    source="$PATCH_DIR/$file"
+    destination="$KERNEL_ROOT/$file"
 
-# Apply KernelSU SUSFS patch
-printf '\n[4/5] Applying KernelSU SUSFS patch...\n'
+    mkdir -p "$(dirname "$destination")"
 
-cd "$KSU_DIR"
+    if [[ -f "$destination" ]]; then
+        if cmp -s "$source" "$destination"; then
+            echo "Already present: $file"
+        else
+            echo "ERROR: Existing $file differs from SUSFS source."
+            echo "Not overwriting existing kernel file."
+            exit 1
+        fi
+    else
+        cp "$source" "$destination"
+        echo "Copied: $file"
+    fi
+done
 
-KSU_PATCH="$PATCH_DIR/KernelSU/10_enable_susfs_for_ksu.patch"
+# Apply patch helper
+apply_patch() {
+    local directory="$1"
+    local patch_file="$2"
+    local description="$3"
 
-if patch --dry-run -p1 < "$KSU_PATCH" >/dev/null 2>&1; then
-    patch --batch -p1 < "$KSU_PATCH"
-else
-    printf 'Error: KernelSU SUSFS patch cannot be applied cleanly.\n' >&2
-    exit 1
-fi
+    echo
+    echo "$description"
 
-# Apply kernel SUSFS patch
-printf '\n[5/5] Applying kernel SUSFS patch...\n'
+    if patch --batch --forward --dry-run -p1 \
+        -d "$directory" < "$patch_file" >/dev/null 2>&1; then
 
-cd "$KERNEL_ROOT"
+        patch --batch --forward -p1 \
+            -d "$directory" < "$patch_file"
 
-KERNEL_PATCH="$PATCH_DIR/50_add_susfs_in_kernel-4.19.patch"
+    elif patch --batch --reverse --dry-run -p1 \
+        -d "$directory" < "$patch_file" >/dev/null 2>&1; then
 
-if patch --dry-run -p1 < "$KERNEL_PATCH" >/dev/null 2>&1; then
-    patch --batch -p1 < "$KERNEL_PATCH"
-else
-    printf 'Error: Kernel SUSFS kernel patch cannot be applied cleanly.\n' >&2
-    exit 1
-fi
+        echo "Patch already applied. Skipping."
 
-# Enable required configuration options in defconfig
+    else
+        echo "ERROR: Patch cannot be applied cleanly: $patch_file"
+        exit 1
+    fi
+}
+
+# Apply KernelSU patch first
+apply_patch \
+    "$KSU_DIR" \
+    "$KSU_PATCH" \
+    "[5/5] Applying SUSFS KernelSU patch..."
+
+# Apply kernel patch
+apply_patch \
+    "$KERNEL_ROOT" \
+    "$KERNEL_PATCH" \
+    "Applying SUSFS Linux 4.19 kernel patch..."
+
+# 5. Enable required defconfig options
+echo
+echo "Enabling SUSFS configuration..."
+
 DEFCONFIG="${KERNEL_DEFCONFIG:-}"
 
 if [[ -z "$DEFCONFIG" ]]; then
-    printf 'Error: Set KERNEL_DEFCONFIG before running this script.\n' >&2
+    echo "ERROR: KERNEL_DEFCONFIG is not set."
     exit 1
 fi
 
 if [[ ! -f "$DEFCONFIG" ]]; then
-    printf 'Error: Defconfig not found: %s\n' "$DEFCONFIG" >&2
+    echo "ERROR: Defconfig not found: $DEFCONFIG"
     exit 1
 fi
 
@@ -115,10 +160,18 @@ for option in \
     CONFIG_KSU_SUSFS \
     CONFIG_KSU_SUSFS_HAS_MAGIC_MOUNT; do
 
-    sed -i "/^${option}=/d; /^# ${option} is not set$/d" "$DEFCONFIG"
+    sed -i \
+        -e "/^${option}=/d" \
+        -e "/^# ${option} is not set$/d" \
+        "$DEFCONFIG"
+
     echo "${option}=y" >> "$DEFCONFIG"
 done
 
-printf '\n========================================\n'
-printf ' KernelSU + SUSFS setup completed\n'
-printf '========================================\n'
+echo
+echo "========================================"
+echo " KernelSU + SUSFS setup completed!"
+echo "========================================"
+echo "KernelSU: $KSU_DIR"
+echo "SUSFS:    $SUSFS_DIR"
+echo "Defconfig: $DEFCONFIG"
