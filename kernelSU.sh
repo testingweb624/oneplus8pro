@@ -12,6 +12,6 @@ command -v curl >/dev/null 2>&1 || {
     exit 1
 }
 
-curl -fLSs "$KSU_SETUP_URL" | bash -s -- legacy
+curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s legacy
 
 printf 'KernelSU legacy setup completed successfully.\n'
