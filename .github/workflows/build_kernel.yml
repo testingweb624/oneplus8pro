@@ -83,8 +83,8 @@ jobs:
 
       - name: Add KernelSU support to kernel
         run: |
-          chmod +x kernelSU.sh
-          ./kernelSU.sh
+          chmod +x kernelsu.sh
+          KERNEL_DEFCONFIG=arch/arm64/configs/op_defconfig ./kernelsu.sh
           # echo "Inside kernel su folder-----------"
           # cd KernelSU/
           # **git config --global user.email "testingweb624@gmail.com"
