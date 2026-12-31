@@ -14,15 +14,17 @@ fi
 json=$(python -c "import sys, yaml, json; json.dump(yaml.safe_load(sys.stdin), sys.stdout)" < sources.yaml)
 
 # Parse the JSON file
-kernel_commands=$(echo $json | jq -r --arg version "$version" '.[$version].kernel[]')
-clang_commands=$(echo $json | jq -r --arg version "$version" '.[$version].clang[]')
+mapfile -d '' -t kernel_commands < <(echo "$json" | jq -j --arg version "$version" '.[$version].kernel[]? | @base64, "\u0000"')
+mapfile -d '' -t clang_commands < <(echo "$json" | jq -j --arg version "$version" '.[$version].clang[]? | @base64, "\u0000"')
 
 # Print the commands that will be executed
 echo -e "\033[31mClone.sh will execute following commands corresponding to ${version}:\033[0m"
-echo "$kernel_commands" | while read -r command; do
+for encoded_command in "${kernel_commands[@]}"; do
+    command=$(echo "$encoded_command" | base64 -d)
     echo -e "\033[32m$command\033[0m"
 done
-echo "$clang_commands" | while read -r command; do
+for encoded_command in "${clang_commands[@]}"; do
+    command=$(echo "$encoded_command" | base64 -d)
     echo -e "\033[32m$command\033[0m"
 done
 
@@ -32,7 +34,8 @@ done
 #done
 
 # Clone the clang and append clone path to the command
-echo "$clang_commands" | while read -r command; do
+for encoded_command in "${clang_commands[@]}"; do
+    command=$(echo "$encoded_command" | base64 -d)
     eval "$command"
     pwd
     #ls kernel/clang
