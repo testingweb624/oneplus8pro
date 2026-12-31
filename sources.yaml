@@ -105,18 +105,18 @@ lineage-24.0:
     # ATH9K PATCH
     # ========================================================
 
-    - echo "Adding fix-ath9k-naming-conflict.patch"
+    #- echo "Adding fix-ath9k-naming-conflict.patch"
 
-    - patch -d "${GITHUB_WORKSPACE:-$PWD}" -p1 < fix-ath9k-naming-conflict.patch
+    #- patch -d "${GITHUB_WORKSPACE:-$PWD}" -p1 < fix-ath9k-naming-conflict.patch
 
 
     # ========================================================
     # RTL88XXAU PATCH
     # ========================================================
 
-    - echo "Adding add-rtl88xxau-5.6.4.2-drivers.patch"
+    #- echo "Adding add-rtl88xxau-5.6.4.2-drivers.patch"
 
-    - patch -d "${GITHUB_WORKSPACE:-$PWD}" -p1 < add-rtl88xxau-5.6.4.2-drivers.patch
+    #- patch -d "${GITHUB_WORKSPACE:-$PWD}" -p1 < add-rtl88xxau-5.6.4.2-drivers.patch
 
 
     # ========================================================
@@ -126,7 +126,7 @@ lineage-24.0:
     # - echo "Adding fix-yylloc.dtc-lexer.lex.c_shipped.patch"
     # - patch -d "${GITHUB_WORKSPACE:-$PWD}" -p1 < fix-yylloc.dtc-lexer.lex.c_shipped.patch
 
-    - echo "All patch commands completed."
+    #- echo "All patch commands completed."
 
 
     # ========================================================
